@@ -35,19 +35,7 @@ button, a { font: inherit; color: inherit; }
 .caption__body { flex: 1; min-width: 0; }
 .caption__title { margin: 0; font-size: 15px; font-weight: 600; }
 .caption__meta { margin: 2px 0 0; color: #bbb; font-size: 12.5px; }
-.caption__details {
-  margin: 10px 0 0; padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.15);
-  display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;
-  font-size: 12px;
-}
-.caption__details dt { color: #888; }
-.caption__details dd { margin: 0; color: #ccc; }
 .caption__actions { display: flex; gap: 14px; margin-top: 8px; font-size: 12px; }
-.caption__actions button {
-  background: none; border: 0; padding: 0; cursor: pointer;
-  text-decoration: underline; text-underline-offset: 2px; color: #ccc;
-}
 .caption__actions a { color: #ccc; text-underline-offset: 2px; }
 .caption__next {
   flex: none;
