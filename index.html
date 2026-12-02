@@ -8,10 +8,14 @@
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://api.artic.edu" crossorigin>
   <link rel="preconnect" href="https://www.artic.edu">
+  <link rel="preconnect" href="https://collectionapi.metmuseum.org" crossorigin>
+  <link rel="preconnect" href="https://images.metmuseum.org">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="bg" id="bg"></div>
+
+  <nav class="switcher" id="switcher" aria-label="Image source"></nav>
 
   <aside class="caption" id="caption" aria-live="polite">
     <p class="caption__status" id="status">Loading a painting…</p>
@@ -25,6 +29,8 @@
     <button class="caption__next" id="next" aria-label="Show another painting" title="Another painting">↻</button>
   </aside>
 
+  <script src="providers/met.js"></script>
+  <script src="providers/artic.js"></script>
   <script src="cycle.js"></script>
   <script src="app.js"></script>
 </body>

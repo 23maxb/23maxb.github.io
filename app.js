@@ -1,79 +1,37 @@
-// Random public-domain painting from the Art Institute of Chicago API.
-// API docs: https://api.artic.edu/docs/
+// Random public-domain painting from a chosen museum (see providers/), without repeats.
 (() => {
-  const SEARCH_URL = 'https://api.artic.edu/api/v1/artworks/search';
-  const IIIF_BASE = 'https://www.artic.edu/iiif/2';
-  const WIDTH = 1686; // largest width AIC serves for public-domain works
-  const WINDOW = 1000; // the API refuses offsets past this many results
-  const FIELDS = ['id', 'title', 'artist_display', 'date_display', 'image_id', 'thumbnail'];
+  const PROVIDERS = window.Providers;
+  const DEFAULT_PROVIDER = 'met';
+  const PROVIDER_COOKIE = 'art_provider';
+  const MAX_ATTEMPTS = 6; // positions to try before giving up (some objects have no public image)
 
-  // Cached copy of artwork 90048, shown when the API or image server can't be reached.
+  // Cached copy of AIC artwork 90048, shown when a museum's API or images can't be reached.
   const FALLBACK = {
-    id: 90048,
     title: 'Distant View of Niagara Falls',
-    artist_display: 'Thomas Cole (American, born England, 1801–1848)',
-    date_display: '1830',
+    meta: ['Thomas Cole (American, born England, 1801–1848)', '1830'],
     image: 'fallback.jpg',
     alt: 'Painting of a vast autumn scene with two very small figures in Indigenous clothing standing on a cliff overlooking a massive waterfall in the distance.',
     pageUrl: 'https://www.artic.edu/artworks/90048',
   };
 
-  const QUERY = { bool: { filter: [
-    { term: { is_public_domain: true } },
-    { exists: { field: 'image_id' } },
-    { term: { 'artwork_type_title.keyword': 'Painting' } },
-    { range: { 'thumbnail.width': { gte: 2000 } } },
-  ] } };
-
   const $ = (id) => document.getElementById(id);
   const bg = $('bg');
   const nextBtn = $('next');
+  const cycles = {};
+  let provider = PROVIDERS[ArtCycle.getCookie(PROVIDER_COOKIE)] || PROVIDERS[DEFAULT_PROVIDER];
   let controller = null;
   let hasArt = false;
-  let total = null;
 
-  // GET with ?params= keeps this a simple CORS request (the API rejects preflights).
-  async function search(params, signal) {
-    const url = `${SEARCH_URL}?params=${encodeURIComponent(JSON.stringify({ query: QUERY, ...params }))}`;
-    const res = await fetch(url, { signal });
-    if (!res.ok) throw new Error(`AIC API responded ${res.status}`);
-    return res.json();
-  }
-
-  async function fetchTotal(signal) {
-    const d = await search({ fields: ['id'], limit: 1, page: 1 }, signal);
-    return d.pagination.total;
-  }
-
-  // Fetch the painting at a fixed position in id order. Positions past the API's
-  // 1,000-result window are reached by counting from the other end (id descending).
-  async function fetchAt(pos, signal) {
-    const fromEnd = pos >= WINDOW;
-    const page = 1 + (fromEnd ? total - 1 - pos : pos);
-    const d = await search({
-      sort: [{ id: fromEnd ? 'desc' : 'asc' }],
-      fields: FIELDS,
-      limit: 1,
-      page,
-    }, signal);
-    const art = d.data && d.data[0];
-    if (!art) throw new Error(`No artwork at position ${pos}`);
-    const iiif = (d.config && d.config.iiif_url) || IIIF_BASE;
-    return {
-      ...art,
-      total: d.pagination.total,
-      image: `${iiif}/${art.image_id}/full/${WIDTH},/0/default.jpg`,
-      placeholder: art.thumbnail && art.thumbnail.lqip,
-      alt: (art.thumbnail && art.thumbnail.alt_text) || art.title,
-      pageUrl: `https://www.artic.edu/artworks/${art.id}`,
-    };
+  function cycleFor(p) {
+    if (!cycles[p.id]) cycles[p.id] = ArtCycle.create(p.id);
+    return cycles[p.id];
   }
 
   function preload(src) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve();
-      img.onerror = () => reject(new Error(`Failed to load ${src}`));
+      img.onerror = () => reject(Object.assign(new Error(`Failed to load ${src}`), { skip: true }));
       img.src = src;
     });
   }
@@ -82,7 +40,7 @@
     const img = document.createElement('img');
     img.src = art.image;
     img.alt = art.alt || art.title;
-    if (art.placeholder) img.style.backgroundImage = `url(${art.placeholder})`;
+    if (art.placeholder) img.style.backgroundImage = `url("${art.placeholder}")`;
     bg.appendChild(img);
     requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('on')));
     // Keep only the previous image underneath for the crossfade.
@@ -93,30 +51,29 @@
     $('status').hidden = true;
     $('body').hidden = false;
     $('title').textContent = art.title;
-    $('meta').textContent = [art.artist_display, art.date_display].filter(Boolean).join(' · ');
+    $('meta').textContent = art.meta.filter(Boolean).join(' · ');
     $('link').href = art.pageUrl;
   }
 
-  // Load the next unseen painting. A painting whose image fails is skipped (counted as seen).
-  async function loadNext(signal) {
-    if (total === null) {
-      total = await fetchTotal(signal); // on failure total stays null, so the next click retries
-      ArtCycle.sync(total);
-    }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const art = await fetchAt(ArtCycle.peek(), signal);
-      if (art.total !== total) { // collection changed: restart the cycle
-        total = art.total;
-        ArtCycle.sync(total);
-        continue;
-      }
+  // Next unseen painting from provider p. Positions that fail to load are counted as seen.
+  async function loadNext(p, signal) {
+    const cycle = cycleFor(p);
+    if (!cycle.synced()) cycle.sync(cycle.savedTotal() || (await p.count(signal)));
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      let art;
       try {
-        await preload(art.image);
+        art = await p.fetchAt(cycle.peek(), cycle.total, signal);
+        if (art.total !== cycle.total) { // collection changed: restart the cycle
+          cycle.sync(art.total);
+          continue;
+        }
+        await preload(art.preload);
       } catch (e) {
-        ArtCycle.advance();
+        if (!e.skip) throw e; // network / API failure: stop and fall back
+        cycle.advance();
         continue;
       }
-      ArtCycle.advance();
+      cycle.advance();
       return art;
     }
     throw new Error('Could not load an artwork');
@@ -128,14 +85,14 @@
     controller = ctrl;
     nextBtn.disabled = true;
     try {
-      const art = await loadNext(ctrl.signal);
+      const art = await loadNext(provider, ctrl.signal);
       if (ctrl.signal.aborted) return;
       showImage(art);
       showCaption(art);
       hasArt = true;
     } catch (err) {
       if (ctrl.signal.aborted) return;
-      console.warn('Artwork unavailable, using cached fallback:', err);
+      console.warn(`${provider.fullName} unavailable, using cached fallback:`, err);
       if (!hasArt) {
         showImage(FALLBACK);
         showCaption(FALLBACK);
@@ -146,6 +103,26 @@
     }
   }
 
+  function renderSwitcher() {
+    const nav = $('switcher');
+    nav.replaceChildren();
+    for (const p of Object.values(PROVIDERS)) {
+      const b = document.createElement('button');
+      b.textContent = p.label;
+      b.title = p.fullName;
+      b.setAttribute('aria-pressed', String(p === provider));
+      b.addEventListener('click', () => {
+        if (p === provider) return;
+        provider = p;
+        ArtCycle.setCookie(PROVIDER_COOKIE, p.id);
+        renderSwitcher();
+        next();
+      });
+      nav.appendChild(b);
+    }
+  }
+
   nextBtn.addEventListener('click', next);
+  renderSwitcher();
   next();
 })();
