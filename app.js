@@ -1,11 +1,8 @@
-// Random public-domain painting from a chosen museum (see providers/), without repeats.
+// Random public-domain painting from the Met (providers/met.js), without repeats.
 (() => {
-  const PROVIDERS = window.Providers;
-  const DEFAULT_PROVIDER = 'met';
-  const PROVIDER_COOKIE = 'art_provider';
   const MAX_ATTEMPTS = 6; // positions to try before giving up (some objects have no public image)
 
-  // Cached copy of AIC artwork 90048, shown when a museum's API or images can't be reached.
+  // Cached copy of AIC artwork 90048, shown when the Met's API or images can't be reached.
   const FALLBACK = {
     title: 'Distant View of Niagara Falls',
     meta: ['Thomas Cole (American, born England, 1801–1848)', '1830'],
@@ -18,7 +15,7 @@
   const bg = $('bg');
   const nextBtn = $('next');
   const cycles = {};
-  let provider = PROVIDERS[ArtCycle.getCookie(PROVIDER_COOKIE)] || PROVIDERS[DEFAULT_PROVIDER];
+  const provider = window.Providers.met;
   let controller = null;
   let hasArt = false;
 
@@ -103,26 +100,6 @@
     }
   }
 
-  function renderSwitcher() {
-    const nav = $('switcher');
-    nav.replaceChildren();
-    for (const p of Object.values(PROVIDERS)) {
-      const b = document.createElement('button');
-      b.textContent = p.label;
-      b.title = p.fullName;
-      b.setAttribute('aria-pressed', String(p === provider));
-      b.addEventListener('click', () => {
-        if (p === provider) return;
-        provider = p;
-        ArtCycle.setCookie(PROVIDER_COOKIE, p.id);
-        renderSwitcher();
-        next();
-      });
-      nav.appendChild(b);
-    }
-  }
-
   nextBtn.addEventListener('click', next);
-  renderSwitcher();
   next();
 })();

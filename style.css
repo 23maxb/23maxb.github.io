@@ -48,24 +48,6 @@ button, a { font: inherit; color: inherit; }
 .caption__next:hover { background: rgba(255, 255, 255, 0.12); }
 .caption__next:disabled { opacity: 0.5; cursor: progress; }
 
-/* Museum switcher, top center. */
-.switcher {
-  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-  display: flex; padding: 3px; gap: 2px;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  border-radius: 999px;
-  z-index: 1;
-}
-.switcher button {
-  border: 0; background: transparent; cursor: pointer;
-  padding: 5px 14px; border-radius: 999px;
-  font-size: 12.5px; color: #bbb;
-}
-.switcher button:hover { color: #fff; }
-.switcher button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.18); color: #fff; }
-
 @media (prefers-reduced-motion: reduce) {
   .bg img { transition: none; }
 }
