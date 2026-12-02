@@ -7,7 +7,9 @@
 
   async function getJSON(url, signal) {
     const res = await fetch(url, { signal });
-    if (!res.ok) throw new Error(`Met API responded ${res.status}`);
+    // The search index still lists some objects that /objects says are "Not a valid object" (404).
+    // Those are skipped like paintings without an image; other errors mean the API is unreachable.
+    if (!res.ok) throw Object.assign(new Error(`Met API responded ${res.status}`), { skip: res.status === 404 });
     return res.json();
   }
 
